@@ -22,12 +22,12 @@
     },
     "devDependencies": {
         "tsup": "^8.5.1",
-        "typescript": "^5.0.0"
+        "typescript": "^5.9.3"
     },
     "dependencies": {
-        "@qozara/cloud-sync": "^2.0.0",
-        "@qozara/cloud-sync-google": "^2.0.0",
-        "rxdb": "^17.5.0",
+        "@qozara/cloud-sync": "^2.0.2",
+        "@qozara/cloud-sync-google": "^2.0.1",
+        "rxdb": "^17.6.0",
         "rxjs": "^7.8.1"
     }
 }
