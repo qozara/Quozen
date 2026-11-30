@@ -18,12 +18,12 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@qozara/ai-client": "^1.2.1",
+    "@qozara/ai-client": "^1.2.2",
     "@quozen/core": "*"
   },
   "devDependencies": {
     "tsup": "^8.5.1",
-    "typescript": "^5.6.3",
+    "typescript": "^5.9.3",
     "vitest": "^4.1.12"
   }
 }
