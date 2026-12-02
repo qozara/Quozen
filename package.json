@@ -6,6 +6,10 @@
     "apps/*",
     "packages/*"
   ],
+  "engines": {
+    "node": ">=22.0.0",
+    "npm": ">=10.0.0"
+  },
   "license": "MIT",
   "scripts": {
     "dev": "npm run dev --workspace=@quozen/webapp",
@@ -41,6 +45,7 @@
     "minimatch": "^11.0.9",
     "glob": "^14.0.4",
     "undici": "^7.30.1",
+    "ws": "^8.23.1",
     "esbuild": "^0.28.2",
     "tsup": {
       "esbuild": "^0.28.2"

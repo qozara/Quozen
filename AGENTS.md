@@ -7,7 +7,7 @@ This document defines operational guidelines, architectural constraints, and non
 ## Critical Repository Invariants (Do Not Break)
 
 1. **Security-First Priority & Zero-Vulnerability Policy (NON-NEGOTIABLE)**:
-   - Run `npm audit --audit-level=high`, `gitleaks`, and `semgrep` (via `verify-gates.sh`) before committing, pushing, or declaring a task complete.
+   - Run `npm audit --audit-level=high` before committing, pushing, or declaring a task complete. If optional maintainer SDLC tooling (`gitleaks`, `semgrep`, or `verify-gates.sh`) is installed, run it as well.
    - Never hardcode API keys, tokens, or secrets; never stage `.env` or `.env.test` (use `.env.example` with placeholders only).
    - Never probe local network ports (e.g., Ollama `localhost:11434`) unless explicitly enabled by user settings.
 
@@ -29,7 +29,7 @@ This document defines operational guidelines, architectural constraints, and non
 
 6. **No Ephemeral Plans or Generated Data in Git**:
    - Do not commit `implementation_plan.md`, `.DS_Store`, `changes.patch`, or `.sqlite`/`.sqlite3`/`.ndjson`/`.db` artifacts.
-   - Official documentation belongs in `docs/`, Architectural Decision Records in `docs/adr/`, and Tier A living specs in `openspec/`.
+   - Official documentation belongs in `docs/`, Architectural Decision Records in `docs/adr/`, and optional Tier A living specs in `openspec/` (if used).
 
 7. **Zero Workstation Path / PII Leakage (NON-NEGOTIABLE)**:
    - Tracked files MUST NEVER contain absolute local workstation paths (OS user home directories or `file:///` URIs) or personal PII.
@@ -43,13 +43,14 @@ This document defines operational guidelines, architectural constraints, and non
 ## Verification Command Registry
 
 ```bash
-# Deterministic SDLC quality gates (branch, leaks, gitleaks, typecheck, audit, semgrep, tests, build)
-~/.config/agent-harness/core/scripts/verify-gates.sh "$(pwd)"
-
-# Workspace typechecking, non-interactive tests, and full monorepo build
+# Standard baseline verification (required for all contributors)
 npm run check
 npm run test:all:non-interactive
 npm run build
+npm audit --audit-level=high
+
+# Optional maintainer SDLC quality gates (if qozara/agent-harness is installed)
+# ~/.config/agent-harness/core/scripts/verify-gates.sh "$(pwd)"
 ```
 
 ---
