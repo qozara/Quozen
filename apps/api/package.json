@@ -7,7 +7,7 @@
         "dev": "wrangler dev src/index.ts",
         "build": "npm run build --workspace=@quozen/core && tsc --noEmit",
         "test": "vitest run",
-        "test:live": "npx tsx scripts/live-test.ts",
+        "test:live": "tsx scripts/live-test.ts",
         "deploy": "wrangler deploy"
     },
     "dependencies": {
@@ -19,6 +19,7 @@
     },
     "devDependencies": {
         "@cloudflare/workers-types": "^4.20260702.1",
+        "tsx": "^4.19.2",
         "typescript": "^5.9.3",
         "wrangler": "^4.169.1",
         "vitest": "^4.1.12"

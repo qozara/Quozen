@@ -79,7 +79,7 @@ Rather than hardcoding cloud-vendor specific APIs into group management, `@quoze
 
 ### Prerequisites
 
-1. **Node.js** (v20+) installed.
+1. **Node.js** (v22+) and **npm** (v10+) installed (see `.nvmrc`).
 2. A **Google Cloud Console** project with the following APIs enabled:
    - Google Drive API
    - Google Sheets API
@@ -126,14 +126,15 @@ These tests run completely offline or against local mocked services (like the in
   ```bash
   npm run test
   ```
-- **E2E Tests**: Full user flow verification using Playwright against a simulated mock storage layer.
+- **E2E Tests**: Full user flow verification using Playwright against a simulated mock storage layer. (First-time setup requires installing Playwright browsers once with `npx playwright install`.)
   ```bash
   npm run test:web:e2e
   ```
-- **Run All Non-Interactive**: Runs all unit tests, mocked E2E tests, and local LLM behavior tests (requires local Ollama running).
+- **Run All Non-Interactive**: Runs typechecks, unit tests, and mocked Playwright E2E tests.
   ```bash
   npm run test:all:non-interactive
   ```
+- **Optional Vercel API Deployment**: `npm run deploy:api:vercel` requires the optional [Vercel CLI](https://vercel.com/docs/cli) (`npm i -g vercel` or `npx vercel`).
 
 ### 2. Live Infrastructure Tests (Google Login Required)
 These tests verify the actual integration with the real Google Drive API and the Edge AI Proxy (e.g., `infrastructure-smoke.test.ts`).
