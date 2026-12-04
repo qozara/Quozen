@@ -12,7 +12,7 @@
     },
     "dependencies": {
         "@hono/swagger-ui": "^0.5.3",
-        "@hono/zod-openapi": "^1.1.0",
+        "@hono/zod-openapi": "^1.6.4",
         "@quozen/core": "*",
         "hono": "^4.13.23",
         "zod": "^4.6.7"
@@ -21,7 +21,7 @@
         "@cloudflare/workers-types": "^4.20260702.1",
         "tsx": "^4.19.2",
         "typescript": "^5.9.3",
-        "wrangler": "^4.169.1",
+        "wrangler": "^4.171.0",
         "vitest": "^4.1.12"
     }
 }
