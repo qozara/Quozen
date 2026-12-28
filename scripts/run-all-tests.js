@@ -28,7 +28,8 @@ for (const task of tasks) {
 
     const result = spawnSync(task.cmd, task.args, {
         stdio: 'inherit',
-        shell: true
+        shell: false,
+        env: isNonInteractive ? { ...process.env, PLAYWRIGHT_HTML_OPEN: 'never' } : process.env
     });
 
     const success = result.status === 0;
