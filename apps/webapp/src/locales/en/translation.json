@@ -519,5 +519,9 @@
         "upToDateDesc": "You are running the latest version ({{version}}).",
         "offlineCheckDesc": "Connect to the internet to check for updates.",
         "checkErrorDesc": "Could not check for updates. Please try again."
+    },
+    "agentBridge": {
+        "title": "External AI Agents & Shortcuts",
+        "pasteShort": "AI"
     }
 }

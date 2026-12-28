@@ -11,6 +11,7 @@ import { Button } from "./ui/button";
 import { useAppContext } from "@/context/app-context";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { SyncTrigger } from "./sync/SyncTrigger";
+import { AgentPasteButton, useOptionalAgentBridge } from "@qozara/pwa-kit/agent-bridge";
 import { GroupIcon, getGroupPresetBackground, GROUP_ICON_PRESETS } from "./group-icon";
 import { useGroupParticipants } from "@/hooks/use-group-participants";
 
@@ -20,6 +21,7 @@ export default function Header() {
   const queryClient = useQueryClient();
   const { t } = useTranslation();
   const { isEnabled } = useAutoSync();
+  const agentBridge = useOptionalAgentBridge();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -181,6 +183,15 @@ export default function Header() {
 
           <div className="flex items-center space-x-2">
             <div id="header-actions-slot" className="flex items-center space-x-2" />
+            {agentBridge && (
+              <AgentPasteButton
+                label={t("agentBridge.pasteShort", "AI")}
+                classNames={{
+                  button:
+                    "inline-flex items-center justify-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2.5 h-8 text-xs font-semibold whitespace-nowrap text-primary hover:bg-primary/20 disabled:opacity-50",
+                }}
+              />
+            )}
             <SyncTrigger />
             {!isSubPage && !isEnabled && (
               <button

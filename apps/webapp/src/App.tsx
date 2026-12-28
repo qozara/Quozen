@@ -3,7 +3,21 @@ import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import {
+  AGENT_BRIDGE_LOCALES,
+  AgentBridgeProvider,
+  AgentIngressBanner,
+} from "@qozara/pwa-kit/agent-bridge";
+import {
+  buildQuozenAgentActions,
+  QUOZEN_PROMPT_OPTIONS,
+  resolveAgentExpenseDraft,
+  resolveAgentSettlementDraft,
+  type AgentAddExpensePayload,
+  type AgentAddSettlementPayload,
+} from "@/agent/quozenAgentActions";
+import { useToast } from "@/hooks/use-toast";
 import Dashboard from "@/pages/dashboard";
 import ActivityHub from "@/pages/activity-hub";
 import EditExpense from "@/pages/edit-expense";
@@ -20,7 +34,7 @@ import { AuthProvider, useAuth } from "@/context/auth-provider";
 import { ThemeProvider } from "@/context/theme-context";
 import { useSettings } from "@/hooks/use-settings";
 import { useGroups } from "@/hooks/use-groups";
-import { AutoSyncProvider } from "@/context/auto-sync-context";
+import { AutoSyncProvider, isGoogle401Error } from "@/context/auto-sync-context";
 import { useTranslation } from "react-i18next";
 import PullToRefresh from "@/components/pull-to-refresh";
 import { useAutoSync } from "@/hooks/use-auto-sync";
@@ -74,6 +88,7 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
   return (
     <div className="max-w-md mx-auto bg-background shadow-2xl min-h-screen relative border-x border-border">
       <Header />
+      <AgentIngressBanner />
       {isArchived && (
         <div className="bg-amber-500/10 border-b border-amber-500/20 text-amber-900 dark:text-amber-200 px-4 py-2 text-xs flex items-center gap-2" data-testid="archived-banner">
           <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
@@ -123,7 +138,9 @@ export function AuthenticatedApp() {
   const { user, isAuthenticated, isLoading: authLoading, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const { toast } = useToast();
+  const agentBusyRef = useRef(false);
 
   const { settings, updateActiveGroup, updateGroupAccount, isLoading: settingsLoading, error: settingsError } = useSettings();
   const { groups } = useGroups();
@@ -133,7 +150,7 @@ export function AuthenticatedApp() {
   useEffect(() => {
     if (settingsError) {
       const errMsg = String(settingsError?.message || settingsError);
-      if (errMsg.includes("401") || errMsg.includes("Session expired")) {
+      if (isGoogle401Error(settingsError)) {
         console.warn("Session expired detected in App. Logging out.");
         logout();
         navigate("/login");
@@ -225,6 +242,85 @@ export function AuthenticatedApp() {
       meta
     });
   };
+
+  const handleAgentExpense = useCallback(async (payload: AgentAddExpensePayload) => {
+    if (agentBusyRef.current) return;
+    if (!activeGroupId) {
+      toast({
+        title: t("agent.noActiveGroup"),
+        description: t("agent.selectGroupFirst"),
+        variant: "destructive",
+      });
+      return;
+    }
+    agentBusyRef.current = true;
+    try {
+      const ledger = await quozen.ledger(activeGroupId, currentUserId).getLedger();
+      const { draft, ambiguities } = resolveAgentExpenseDraft(payload, ledger, currentUserId);
+      setExpenseDraft(draft);
+      setExpenseDraftMeta({
+        rawInput: payload.description,
+        isAiEscalated: true,
+        ambiguities,
+      });
+      setIsAddExpenseOpen(true);
+    } catch (err: any) {
+      toast({
+        title: t("agent.errorTitle"),
+        description: err?.message || t("agent.errorGeneric"),
+        variant: "destructive",
+      });
+    } finally {
+      agentBusyRef.current = false;
+    }
+  }, [activeGroupId, currentUserId, t, toast]);
+
+  const handleAgentSettlement = useCallback(async (payload: AgentAddSettlementPayload) => {
+    if (agentBusyRef.current) return;
+    if (!activeGroupId) {
+      toast({
+        title: t("agent.noActiveGroup"),
+        description: t("agent.selectGroupFirst"),
+        variant: "destructive",
+      });
+      return;
+    }
+    agentBusyRef.current = true;
+    try {
+      const ledger = await quozen.ledger(activeGroupId, currentUserId).getLedger();
+      const { draft, ambiguities } = resolveAgentSettlementDraft(payload, ledger, currentUserId);
+      setSettlementDraftState({
+        isOpen: true,
+        draft,
+        meta: {
+          rawInput: payload.notes || payload.to,
+          isAiEscalated: true,
+          ambiguities,
+        },
+      });
+    } catch (err: any) {
+      toast({
+        title: t("agent.errorTitle"),
+        description: err?.message || t("agent.errorGeneric"),
+        variant: "destructive",
+      });
+    } finally {
+      agentBusyRef.current = false;
+    }
+  }, [activeGroupId, currentUserId, t, toast]);
+
+  const agentActions = useMemo(
+    () =>
+      buildQuozenAgentActions({
+        onAddExpense: handleAgentExpense,
+        onAddSettlement: handleAgentSettlement,
+      }),
+    [handleAgentExpense, handleAgentSettlement]
+  );
+
+  const agentLocale = i18n.language?.toLowerCase().startsWith("es") ? "es" : "en";
+  const appUrl = typeof window !== "undefined" ? window.location.origin : "https://app.quozen.qozara.org";
+  const iosShortcutUrl = import.meta.env.VITE_IOS_SHORTCUT_URL || undefined;
 
   useEffect(() => {
     if (appLoading) return;
@@ -342,41 +438,53 @@ export function AuthenticatedApp() {
     }}>
       <AutoSyncProvider>
         <AiFeatureProvider>
-          <Routes>
-            <Route path="/login" element={<Login />} />
-            <Route path="/join/:id" element={<JoinPage />} />
+          <AgentBridgeProvider
+            appId="quozen"
+            appName="Quozen"
+            appUrl={appUrl}
+            isReady={Boolean(isAuthenticated && !appLoading && activeGroupId)}
+            iosShortcutUrl={iosShortcutUrl}
+            actions={agentActions}
+            promptOptions={QUOZEN_PROMPT_OPTIONS}
+            enableDiagnostics={false}
+            labels={AGENT_BRIDGE_LOCALES[agentLocale]}
+          >
+            <Routes>
+              <Route path="/login" element={<Login />} />
+              <Route path="/join/:id" element={<JoinPage />} />
 
-            <Route
-              path="/dashboard"
-              element={<ProtectedRoute><AppLayout><Dashboard /></AppLayout></ProtectedRoute>}
-            />
-            <Route
-              path="/expenses"
-              element={<ProtectedRoute><AppLayout><ActivityHub /></AppLayout></ProtectedRoute>}
-            />
+              <Route
+                path="/dashboard"
+                element={<ProtectedRoute><AppLayout><Dashboard /></AppLayout></ProtectedRoute>}
+              />
+              <Route
+                path="/expenses"
+                element={<ProtectedRoute><AppLayout><ActivityHub /></AppLayout></ProtectedRoute>}
+              />
 
-            <Route
-              path="/edit-expense/:id"
-              element={<ProtectedRoute><AppLayout><EditExpense /></AppLayout></ProtectedRoute>}
-            />
-            <Route
-              path="/groups"
-              element={<ProtectedRoute><AppLayout><Groups /></AppLayout></ProtectedRoute>}
-            />
-            <Route
-              path="/profile"
-              element={<ProtectedRoute><AppLayout><Profile /></AppLayout></ProtectedRoute>}
-            />
-            <Route
-              path="/"
-              element={
-                authLoading ? <div>{t("common.loading")}</div> :
-                  isAuthenticated ? <Navigate to="/dashboard" replace /> : <Navigate to="/login" replace />
-              }
-            />
-            <Route path="*" element={<NotFound />} />
-          </Routes>
-          <Toaster />
+              <Route
+                path="/edit-expense/:id"
+                element={<ProtectedRoute><AppLayout><EditExpense /></AppLayout></ProtectedRoute>}
+              />
+              <Route
+                path="/groups"
+                element={<ProtectedRoute><AppLayout><Groups /></AppLayout></ProtectedRoute>}
+              />
+              <Route
+                path="/profile"
+                element={<ProtectedRoute><AppLayout><Profile /></AppLayout></ProtectedRoute>}
+              />
+              <Route
+                path="/"
+                element={
+                  authLoading ? <div>{t("common.loading")}</div> :
+                    isAuthenticated ? <Navigate to="/dashboard" replace /> : <Navigate to="/login" replace />
+                }
+              />
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+            <Toaster />
+          </AgentBridgeProvider>
         </AiFeatureProvider>
       </AutoSyncProvider>
     </AppContext.Provider>

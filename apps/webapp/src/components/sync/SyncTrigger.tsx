@@ -1,54 +1,64 @@
-import React, { useState } from "react";
+import React from "react";
 import { useTranslation } from "react-i18next";
+import { PWA_SHELL_LOCALES } from "@qozara/pwa-kit/shell";
+import { SyncStatusBadge, type PwaUxSyncState } from "@qozara/pwa-kit/sync";
+import { resolveProviderDiagnostic } from "@quozen/core";
 import { useAutoSync } from "@/hooks/use-auto-sync";
-import { SyncGlyph } from "./SyncGlyph";
-import { SyncInspectorPopover } from "./SyncInspectorPopover";
-import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
+import { useAppContext } from "@/context/app-context";
 
 export const SyncTrigger: React.FC = () => {
-    const { t } = useTranslation();
-    const autoSync = useAutoSync();
-    const uxSyncState = autoSync?.uxSyncState ?? "local";
-    const [isOpen, setIsOpen] = useState(false);
+    const { t, i18n } = useTranslation();
+    const {
+        isOnline = true,
+        syncStatus = "idle",
+        uxSyncState = "local",
+        lastSyncTime = null,
+        triggerSync,
+        reconnectProvider,
+    } = useAutoSync() ?? {};
+    const { setSchemaErrorStatus } = useAppContext();
 
-    if (uxSyncState === "local") {
-        return null;
-    }
-
-    const badgeBorderColor =
-        uxSyncState === "error" || uxSyncState === "waiting"
-            ? "border-amber-500/50 bg-amber-500/10"
-            : uxSyncState === "offline"
-              ? "border-border bg-muted"
-              : "border-border/80 bg-muted/60 hover:bg-accent";
+    const locale = i18n.language?.toLowerCase().startsWith("es") ? "es" : "en";
+    const shellSync = PWA_SHELL_LOCALES[locale].sync;
+    const badgeState = uxSyncState as PwaUxSyncState;
+    const diagKey = resolveProviderDiagnostic(isOnline, true, syncStatus);
 
     return (
-        <Popover open={isOpen} onOpenChange={setIsOpen}>
-            <div
-                className="relative flex items-center"
-                data-testid="sync-status-widget"
-            >
-                <PopoverTrigger asChild>
-                    <button
-                        type="button"
-                        aria-label={t(`sync.states.${uxSyncState}`)}
-                        aria-expanded={isOpen}
-                        title={t(`sync.states.${uxSyncState}`)}
-                        data-testid="button-sync-status-trigger"
-                        className={`h-8 w-8 rounded-full border flex items-center justify-center transition-all hover:scale-105 active:scale-95 focus:outline-none focus:ring-2 focus:ring-primary/30 ${badgeBorderColor}`}
-                    >
-                        <SyncGlyph state={uxSyncState} />
-                    </button>
-                </PopoverTrigger>
-
-                <PopoverContent
-                    align="end"
-                    sideOffset={8}
-                    className="p-0 border-none bg-transparent shadow-none w-auto z-[100]"
-                >
-                    <SyncInspectorPopover onClose={() => setIsOpen(false)} />
-                </PopoverContent>
-            </div>
-        </Popover>
+        <div className="relative flex items-center" data-testid="sync-status-widget">
+            <SyncStatusBadge
+                testId="button-sync-status-trigger"
+                state={badgeState}
+                isOnline={isOnline}
+                hideWhenLocal={true}
+                locale={locale}
+                providerName={t("sync.providerName")}
+                providerDiagnosticDetail={t(`sync.diagnostics.${diagKey}`)}
+                lastSyncedAt={lastSyncTime}
+                onForceSync={() => void triggerSync?.()}
+                onReconnect={
+                    syncStatus === "auth_failed" ? () => void reconnectProvider?.() : undefined
+                }
+                onRepair={
+                    syncStatus === "corrupted" ? () => setSchemaErrorStatus("CORRUPTED") : undefined
+                }
+                onUpgrade={
+                    syncStatus === "upgrade_required"
+                        ? () => setSchemaErrorStatus("UPGRADE_REQUIRED")
+                        : undefined
+                }
+                labels={{
+                    ...shellSync,
+                    inspectorTitle: t("sync.title"),
+                    forceSyncNow: t("sync.forceSync"),
+                    reconnect: t("sync.reconnect"),
+                    repairAction: t("schemaRemediation.attemptRepair"),
+                    upgradeAction: t("schemaRemediation.upgradeNow"),
+                    states: {
+                        ...shellSync.states,
+                        [badgeState]: t(`sync.states.${badgeState}`),
+                    },
+                }}
+            />
+        </div>
     );
 };

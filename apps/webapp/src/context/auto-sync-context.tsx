@@ -15,8 +15,14 @@ export function isGoogle401Error(err: any): boolean {
     if (status && status !== 401) return false;
 
     const msg = String(err?.message || err);
-    if (msg.includes("403")) return false;
-    return msg.includes("401") || msg.toLowerCase().includes("session expired");
+    if (/\b403\b/.test(msg)) return false;
+    const lower = msg.toLowerCase();
+    return (
+        /\b401\b/.test(msg) ||
+        lower.includes("session expired") ||
+        lower.includes("access token is missing") ||
+        lower.includes("access token is expired")
+    );
 }
 
 export interface AutoSyncContextType {

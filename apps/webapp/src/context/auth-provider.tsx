@@ -1,21 +1,17 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { useGoogleLogin } from '@react-oauth/google';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
-  fetchGoogleUserProfile,
-  formatScopeString,
-  GOOGLE_IDENTITY_AND_DRIVE_SCOPES,
-} from '@qozara/google-auth';
+  GoogleAuthSessionProvider,
+  useGoogleAuthSession,
+} from '@qozara/google-auth/react';
 import {
   quozenGoogleSessionStore,
   migrateLegacyQuozenSession,
-  setAuthToken,
-  getAuthToken as getTokenFromStore,
 } from '../lib/tokenStore';
 import { quozen, resetQuozenStorage } from '../lib/storage';
-import { User } from '@quozen/core';
+import type { User } from '@quozen/core';
 
 const USER_STORAGE_KEY = 'quozen_user_profile';
-const QUOZEN_OAUTH_SCOPE = formatScopeString(GOOGLE_IDENTITY_AND_DRIVE_SCOPES);
+const LEGACY_TOKEN_KEY = 'quozen_access_token';
 
 interface AuthState {
   user: User | null;
@@ -28,80 +24,91 @@ interface AuthState {
 
 const AuthContext = createContext<AuthState | undefined>(undefined);
 
-function readInitialUser(): User | null {
-  const session = migrateLegacyQuozenSession() ?? quozenGoogleSessionStore.getSession();
-  if (session?.user?.email) {
-    return {
-      id: session.user.id || session.user.email,
-      username: session.user.email,
-      email: session.user.email,
-      name: session.user.name || session.user.email,
-      picture: session.user.picture,
-    };
-  }
-  const savedUser = localStorage.getItem(USER_STORAGE_KEY);
+function mapSessionUser(
+  sessionUser?: { id?: string; email?: string; name?: string; picture?: string } | null
+): User | null {
+  if (!sessionUser?.email) return null;
+  return {
+    id: sessionUser.id || sessionUser.email,
+    username: sessionUser.email,
+    email: sessionUser.email,
+    name: sessionUser.name || sessionUser.email,
+    picture: sessionUser.picture,
+  };
+}
+
+function readLegacyUser(): User | null {
   try {
-    return savedUser ? JSON.parse(savedUser) : null;
+    const savedUser = localStorage.getItem(USER_STORAGE_KEY);
+    return savedUser ? (JSON.parse(savedUser) as User) : null;
   } catch {
     return null;
   }
 }
 
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUserState] = useState<User | null>(() => readInitialUser());
-  const [token, _setToken] = useState<string | null>(() => getTokenFromStore());
-  const [isLoading, setIsLoading] = useState(false);
+function AuthBridge({ children }: { children: ReactNode }) {
+  const {
+    session,
+    user: sessionUser,
+    isLoading,
+    getValidAccessToken,
+    signInForDrive,
+    signOut,
+  } = useGoogleAuthSession();
+
+  const token = useMemo(
+    () => (session ? getValidAccessToken() : null),
+    [session, getValidAccessToken]
+  );
+
+  const user = useMemo<User | null>(
+    () => mapSessionUser(sessionUser) ?? (token ? readLegacyUser() : null),
+    [sessionUser, token]
+  );
 
   useEffect(() => {
-    return quozenGoogleSessionStore.subscribe((nextSession) => {
-      const validToken = quozenGoogleSessionStore.getValidAccessToken();
-      _setToken(validToken);
-      if (!nextSession) {
-        setUserState(null);
-      } else if (nextSession.user?.email) {
-        setUserState({
-          id: nextSession.user.id || nextSession.user.email,
-          username: nextSession.user.email,
-          email: nextSession.user.email,
-          name: nextSession.user.name || nextSession.user.email,
-          picture: nextSession.user.picture,
-        });
-      }
-    });
-  }, []);
-
-  const persistUser = (newUser: User | null) => {
-    if (newUser) {
-      localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(newUser));
-    } else {
-      localStorage.removeItem(USER_STORAGE_KEY);
-    }
-    setUserState(newUser);
-  };
-
-  const login = useGoogleLogin({
-    onSuccess: async (tokenResponse) => {
-      const accessToken = tokenResponse.access_token;
-      setIsLoading(true);
-
+    if (token && sessionUser?.email) {
       try {
-        const profile = await fetchGoogleUserProfile(accessToken);
-        const mappedUser: User = {
-          id: profile.id || profile.email,
-          username: profile.email,
-          email: profile.email,
-          name: profile.name || profile.email,
-          picture: profile.picture,
-        };
+        localStorage.setItem(LEGACY_TOKEN_KEY, token);
+        const mapped = mapSessionUser(sessionUser);
+        if (mapped) {
+          localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(mapped));
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    } else if (!token) {
+      try {
+        localStorage.removeItem(LEGACY_TOKEN_KEY);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  }, [sessionUser, token]);
 
-        setAuthToken(accessToken, {
-          expiresInSeconds: tokenResponse.expires_in,
-          scopes: tokenResponse.scope || GOOGLE_IDENTITY_AND_DRIVE_SCOPES,
-          user: profile,
-        });
-        _setToken(accessToken);
-        persistUser(mappedUser);
+  const logout = useCallback(() => {
+    signOut();
+    try {
+      localStorage.removeItem(USER_STORAGE_KEY);
+      localStorage.removeItem(LEGACY_TOKEN_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    void resetQuozenStorage();
+  }, [signOut]);
 
+  const login = useCallback(() => {
+    void signInForDrive()
+      .then(async (saved) => {
+        const mapped = mapSessionUser(saved.user);
+        try {
+          localStorage.setItem(LEGACY_TOKEN_KEY, saved.accessToken);
+          if (mapped) {
+            localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(mapped));
+          }
+        } catch {
+          // Ignore storage errors
+        }
         try {
           if (quozen.syncProvider) {
             await quozen.syncProvider.initialize();
@@ -109,30 +116,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } catch {
           // Ignore sync provider init errors during login
         }
-      } catch (error) {
-        console.error('Failed to fetch user info', error);
-        logout();
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    onError: (error) => console.error('Login Failed:', error),
-    scope: QUOZEN_OAUTH_SCOPE,
-    include_granted_scopes: true,
-  });
-
-  const logout = () => {
-    setAuthToken(null);
-    _setToken(null);
-    persistUser(null);
-    void resetQuozenStorage();
-  };
+      })
+      .catch((error) => {
+        console.error('Login Failed:', error);
+      });
+  }, [signInForDrive]);
 
   return (
     <AuthContext.Provider
       value={{
         user,
-        isAuthenticated: !!token && !!user,
+        isAuthenticated: Boolean(token && user),
         isLoading,
         token,
         login,
@@ -141,6 +135,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     >
       {children}
     </AuthContext.Provider>
+  );
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  // Run legacy migration strictly once before initial mount (never during subsequent renders)
+  useState(() => {
+    migrateLegacyQuozenSession();
+    return null;
+  });
+
+  return (
+    <GoogleAuthSessionProvider store={quozenGoogleSessionStore}>
+      <AuthBridge>{children}</AuthBridge>
+    </GoogleAuthSessionProvider>
   );
 }
 

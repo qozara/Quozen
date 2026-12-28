@@ -176,4 +176,21 @@ describe("AutoSync Google Session Expiration (401)", () => {
             state: { from: mockLocation },
         });
     });
+
+    it("navigates to /login and logs out when sync reports missing or expired access token without a 401 status code", async () => {
+        renderHook(() => useAutoSync(), { wrapper });
+
+        const missingTokenError = new Error("Google Auth Failed: Access token is missing or expired");
+        (quozen as any).syncProvider.getLastError = () => missingTokenError;
+
+        await act(async () => {
+            statusListener?.("auth_failed", missingTokenError);
+        });
+
+        expect(mockToast).not.toHaveBeenCalled();
+        expect(mockLogout).toHaveBeenCalledTimes(1);
+        expect(mockNavigate).toHaveBeenCalledWith("/login", {
+            state: { from: mockLocation },
+        });
+    });
 });

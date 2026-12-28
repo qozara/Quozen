@@ -21,7 +21,9 @@ import { useTranslation } from "react-i18next";
 import React from "react";
 import { useAiFeature } from "@/features/agent/AiFeatureContext";
 import { AiProviderFactory, validateAndPrepareAiSettings } from "@quozen/ai-services";
-import { getAuthToken } from "@/lib/tokenStore";
+import { getAuthToken, setAuthToken } from "@/lib/tokenStore";
+import { AGENT_BRIDGE_LOCALES, AgentSetupWizard, useOptionalAgentBridge } from "@qozara/pwa-kit/agent-bridge";
+import { SettingsSection } from "@qozara/pwa-kit/shell";
 
 const POPULAR_CURRENCIES = [
   "USD", "EUR", "GBP", "JPY", "CAD", "AUD", "INR", "CNY", "BRL", "MXN", "ARS", "CHF"
@@ -66,7 +68,9 @@ export default function Profile() {
   const queryClient = useQueryClient();
   const { settings, updateSettings, updateSettingsAsync } = useSettings();
   const { groups } = useGroups();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const agentBridge = useOptionalAgentBridge();
+  const agentLocale = i18n.language?.toLowerCase().startsWith("es") ? "es" : "en";
   const { theme, systemTheme, setTheme } = useTheme();
   const {
     needRefresh,
@@ -444,7 +448,8 @@ export default function Profile() {
               variant="ghost"
               className="w-full justify-start text-destructive hover:text-destructive"
               onClick={() => {
-                localStorage.removeItem("quozen_access_token");
+                setAuthToken(null);
+                localStorage.removeItem("quozen_user_profile");
                 window.location.reload();
               }}
             >
@@ -606,6 +611,22 @@ export default function Profile() {
           </div>
         </CardContent>
       </Card>
+
+      {/* External AI Agents & Shortcuts */}
+      {agentBridge && (
+        <SettingsSection
+          collapsible
+          defaultOpen={false}
+          title={t("agentBridge.title")}
+          icon={<Bot className="w-4 h-4 text-primary" />}
+          testId="agent-bridge-section"
+        >
+          <AgentSetupWizard
+            labels={AGENT_BRIDGE_LOCALES[agentLocale]}
+            showDiagnostics={false}
+          />
+        </SettingsSection>
+      )}
 
       {/* Support */}
       <Card>
