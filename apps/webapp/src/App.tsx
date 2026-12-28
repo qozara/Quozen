@@ -293,7 +293,7 @@ export function AuthenticatedApp() {
         isOpen: true,
         draft,
         meta: {
-          rawInput: payload.notes || payload.to,
+          rawInput: payload.notes || payload.to || (payload.settleFullBalance ? "settleFullBalance" : undefined),
           isAiEscalated: true,
           ambiguities,
         },

@@ -27,16 +27,25 @@ export interface AgentAddExpensePayload {
 
 export interface AgentAddSettlementPayload {
   from?: string;
-  to: string;
-  amount: number;
+  to?: string;
+  amount?: number;
+  settleFullBalance?: boolean;
   method?: SettlementMethodKind;
   date?: string;
   notes?: string;
 }
 
+export interface SettleUpSuggestionLike {
+  fromUserId: string;
+  toUserId: string;
+  amount: number;
+}
+
 export interface MinimalLedgerForAgent {
   members: Member[];
   categories?: ExpenseCategory[];
+  getSettleUpSuggestion?: (userId: string) => SettleUpSuggestionLike | null | undefined;
+  getBalances?: () => Record<string, number>;
 }
 
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
@@ -244,12 +253,12 @@ export function resolveAgentSettlementDraft(
   ledger: MinimalLedgerForAgent,
   activeAccountId: string,
 ): { draft: SettlementDraft; ambiguities: string[] } {
-  const amount = validatePositiveAmount(payload.amount);
   const members = ledger.members.filter((m) => !m.deletedAt);
   const ambiguities: string[] = [];
 
   let fromUserId = activeAccountId || members[0]?.userId || "";
-  if (payload.from && payload.from.trim()) {
+  const hasExplicitFrom = Boolean(payload.from && payload.from.trim());
+  if (hasExplicitFrom && payload.from) {
     const normFrom = normalizeToken(payload.from);
     if (normFrom === "me" || normFrom === "yo" || normFrom === "self") {
       fromUserId = activeAccountId || fromUserId;
@@ -264,21 +273,83 @@ export function resolveAgentSettlementDraft(
   }
 
   const toToken = typeof payload.to === "string" ? payload.to.trim() : "";
-  if (!toToken) {
-    throw new Error("Settlement recipient is required.");
-  }
+  const isFullBalance = Boolean(payload.settleFullBalance) || payload.amount === undefined;
 
   let toUserId = "";
-  const normTo = normalizeToken(toToken);
-  if (normTo === "me" || normTo === "yo" || normTo === "self") {
-    toUserId = activeAccountId;
-  } else {
-    const matchedTo = matchMember(toToken, members);
-    if (matchedTo) {
-      toUserId = matchedTo.userId;
+  if (toToken) {
+    const normTo = normalizeToken(toToken);
+    if (normTo === "me" || normTo === "yo" || normTo === "self") {
+      toUserId = activeAccountId;
     } else {
-      ambiguities.push(`unmatched_member:${toToken}`);
-      toUserId = members.find((m) => m.userId !== fromUserId)?.userId || "";
+      const matchedTo = matchMember(toToken, members);
+      if (matchedTo) {
+        toUserId = matchedTo.userId;
+      } else {
+        ambiguities.push(`unmatched_member:${toToken}`);
+      }
+    }
+  }
+
+  let amount = 0;
+  if (payload.amount !== undefined) {
+    amount = validatePositiveAmount(payload.amount);
+  } else if (isFullBalance) {
+    const suggestion = ledger.getSettleUpSuggestion?.(fromUserId);
+    if (suggestion && suggestion.amount > 0) {
+      if (!toUserId) {
+        fromUserId = suggestion.fromUserId;
+        toUserId = suggestion.toUserId;
+        amount = Math.round(suggestion.amount * 100) / 100;
+      } else if (suggestion.toUserId === toUserId || suggestion.fromUserId === toUserId) {
+        fromUserId = suggestion.fromUserId;
+        toUserId = suggestion.toUserId;
+        amount = Math.round(suggestion.amount * 100) / 100;
+      }
+    }
+
+    if (amount <= 0 && ledger.getBalances) {
+      const balances = ledger.getBalances();
+      if (toUserId) {
+        const targetBal = balances[toUserId] || 0;
+        const fromBal = balances[fromUserId] || 0;
+        if (targetBal > 0) {
+          amount = Math.round(targetBal * 100) / 100;
+        } else if (fromBal < 0) {
+          amount = Math.round(Math.abs(fromBal) * 100) / 100;
+        }
+      } else {
+        // Find the largest creditor if the active user owes money
+        const fromBal = balances[fromUserId] || 0;
+        if (fromBal < 0) {
+          let bestCreditorId = "";
+          let bestCredit = 0;
+          for (const m of members) {
+            if (m.userId === fromUserId) continue;
+            const bal = balances[m.userId] || 0;
+            if (bal > bestCredit) {
+              bestCredit = bal;
+              bestCreditorId = m.userId;
+            }
+          }
+          if (bestCreditorId) {
+            toUserId = bestCreditorId;
+            amount = Math.round(Math.min(Math.abs(fromBal), bestCredit) * 100) / 100;
+          }
+        }
+      }
+    }
+
+    if (amount <= 0) {
+      ambiguities.push("already_settled");
+    }
+  } else {
+    throw new Error("Settlement amount is required unless settleFullBalance is true.");
+  }
+
+  if (!toUserId) {
+    toUserId = members.find((m) => m.userId !== fromUserId)?.userId || "";
+    if (!isFullBalance) {
+      ambiguities.push("missing_recipient");
     }
   }
 
@@ -306,12 +377,14 @@ export function resolveAgentSettlementDraft(
 
 export const QUOZEN_PROMPT_OPTIONS: AgentPromptOptions = {
   domainRules: [
-    'Use "add_expense" when the user reports spending money for a group (e.g. dinner, taxi, groceries, hotel).',
-    'Use "add_settlement" when the user reports paying someone back or receiving a reimbursement (e.g. "I paid Bob 25 via cash").',
+    'Use "add_expense" ONLY when recording a new shared purchase or bill (e.g. "dinner 40", "pago de restaurante 400 entre todos", taxi, groceries, hotel).',
+    'Use "add_settlement" when paying someone back, reimbursing, or settling/clearing group balances (e.g. "I paid Bob 25 via cash", "settle up with Ana", "saldar la totalidad de los gastos", "saldar cuenta", "quedar a mano").',
+    'When the user asks to settle the full balance without stating an exact amount or recipient (e.g. "saldar la totalidad de los gastos" or "settle up"), ALWAYS emit action "add_settlement" with payload {"settleFullBalance":true}. Quozen calculates the exact balance and counterparty automatically.',
+    'NEVER invent a placeholder amount like 0.01 or fall back to "add_expense" for a settlement request.',
     'Keep "amount" strictly as a positive decimal number with no currency symbol.',
     'Optional "category" should use one of: food_dining, transportation, accommodation, entertainment, shopping, other.',
     'Optional "method" for "add_settlement" must be one of: cash, venmo, paypal, bank_transfer, other.',
-    'Use YYYY-MM-DD for optional "date" when a specific or relative day ("today", "yesterday") is mentioned.',
+    'Use YYYY-MM-DD for optional "date" when a specific or relative day ("today", "yesterday", "ayer") is mentioned.',
   ],
 };
 
@@ -381,10 +454,9 @@ export function buildQuozenAgentActions({
       name: "add_settlement",
       title: "Record Settlement",
       description:
-        "Draft a debt settlement between group members and open the settlement modal before saving.",
+        "Draft a debt settlement or full-balance settle-up between group members and open the settlement modal before saving.",
       inputSchema: {
         type: "object",
-        required: ["to", "amount"],
         additionalProperties: false,
         properties: {
           from: {
@@ -400,6 +472,11 @@ export function buildQuozenAgentActions({
             type: "number",
             minimum: 0.01,
             maximum: MAX_AMOUNT,
+          },
+          settleFullBalance: {
+            type: "boolean",
+            description:
+              "Set to true when the user wants to settle the full outstanding balance without specifying an exact amount or recipient.",
           },
           method: {
             type: "string",

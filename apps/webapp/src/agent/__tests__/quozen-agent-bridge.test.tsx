@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import {
+  AgentCommandDispatcher,
   extractAgentEnvelope,
   validateActionPayload,
 } from "@qozara/pwa-kit/agent-bridge";
@@ -166,5 +167,88 @@ describe("Quozen External Agent Bridge", () => {
       extractedSettle.envelope.payload,
     );
     expect(validatedSettle.valid).toBe(true);
+  });
+
+  it("resolves full-balance add_settlement from ledger suggestion without requiring amount or recipient", () => {
+    const { draft, ambiguities } = resolveAgentSettlementDraft(
+      { settleFullBalance: true },
+      {
+        members: MEMBERS,
+        getSettleUpSuggestion: (uid) =>
+          uid === "u-alice" ? { fromUserId: "u-alice", toUserId: "u-bob", amount: 133.333 } : null,
+      },
+      "u-alice",
+    );
+
+    expect(ambiguities).toEqual([]);
+    expect(draft.fromUserId).toBe("u-alice");
+    expect(draft.toUserId).toBe("u-bob");
+    expect(draft.amount).toBe(133.33);
+  });
+
+  it("resolves full-balance add_settlement with explicit recipient and flags already_settled when balance is zero", () => {
+    const withRecipient = resolveAgentSettlementDraft(
+      { to: "bob", settleFullBalance: true },
+      {
+        members: MEMBERS,
+        getSettleUpSuggestion: () => null,
+        getBalances: () => ({ "u-alice": -80, "u-bob": 80, "u-carol": 0 }),
+      },
+      "u-alice",
+    );
+    expect(withRecipient.ambiguities).toEqual([]);
+    expect(withRecipient.draft.toUserId).toBe("u-bob");
+    expect(withRecipient.draft.amount).toBe(80);
+
+    const settled = resolveAgentSettlementDraft(
+      { settleFullBalance: true },
+      {
+        members: MEMBERS,
+        getSettleUpSuggestion: () => null,
+        getBalances: () => ({ "u-alice": 0, "u-bob": 0, "u-carol": 0 }),
+      },
+      "u-alice",
+    );
+    expect(settled.draft.amount).toBe(0);
+    expect(settled.ambiguities).toContain("already_settled");
+  });
+
+  it("executes distinct expense and full-balance settlement commands that reuse placeholder cmdId a1b2c3d4e5f6", async () => {
+    localStorage.clear();
+    const expenses: AgentAddExpensePayload[] = [];
+    const settlements: AgentAddSettlementPayload[] = [];
+    const actions = buildQuozenAgentActions({
+      onAddExpense: (p) => {
+        expenses.push(p);
+      },
+      onAddSettlement: (p) => {
+        settlements.push(p);
+      },
+    });
+    const dispatcher = new AgentCommandDispatcher({ appId: "quozen", actions });
+
+    const uatExpense =
+      'qozara-cmd:v1:{"v":1,"appId":"quozen","cmdId":"a1b2c3d4e5f6","action":"addexpense","payload":{"description":"Pago de restaurante entre todos","amount":400,"category":"fooddining"}}';
+    const uatSettlement =
+      'qozara-cmd:v1:{"v":1,"appId":"quozen","cmdId":"a1b2c3d4e5f6","action":"add_settlement","payload":{"settleFullBalance":true}}';
+
+    const res1 = await dispatcher.dispatchRawInput(uatExpense, "clipboard");
+    expect(res1.status).toBe("executed");
+    expect(expenses).toEqual([
+      {
+        description: "Pago de restaurante entre todos",
+        amount: 400,
+        category: "food_dining",
+      },
+    ]);
+
+    const res2 = await dispatcher.dispatchRawInput(uatSettlement, "clipboard");
+    expect(res2.status).toBe("executed");
+    expect(settlements).toEqual([{ settleFullBalance: true }]);
+
+    // Exact replay of the first command is still rejected
+    const resReplay = await dispatcher.dispatchRawInput(uatExpense, "clipboard");
+    expect(resReplay.status).toBe("replayed");
+    expect(expenses).toHaveLength(1);
   });
 });
