@@ -18,7 +18,7 @@ describe("OnlineRequiredDialog", () => {
     expect(screen.getByText(en.offline.requiredTitle)).toBeInTheDocument();
     expect(screen.getByText("Custom offline restriction message")).toBeInTheDocument();
 
-    const confirmBtn = screen.getByTestId("online-required-confirm");
+    const confirmBtn = screen.getByTestId("online-required-dialog-ok");
     expect(confirmBtn).toHaveTextContent(en.offline.gotIt);
     fireEvent.click(confirmBtn);
     expect(onOpenChange).toHaveBeenCalledWith(false);

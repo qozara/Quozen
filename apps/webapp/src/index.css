@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "@qozara/pwa-kit/styles.css";
 @import "tw-animate-css";
 
 @custom-variant dark (&:where(.dark, .dark *));
@@ -137,6 +138,23 @@
   --shadow-2xl: 0px 2px 0px 0px hsl(173, 66%, 50%, 0);
   --tracking-normal: 0em;
   --spacing: 0.25rem;
+
+  /* @qozara/pwa-kit semantic token mapping (Quozen Teal) */
+  --qozara-bg: var(--background);
+  --qozara-surface: var(--card);
+  --qozara-surface-elevated: var(--muted);
+  --qozara-fg: var(--foreground);
+  --qozara-muted: var(--muted-foreground);
+  --qozara-border: var(--border);
+  --qozara-accent: var(--primary);
+  --qozara-accent-fg: var(--primary-foreground);
+  --qozara-danger: var(--destructive);
+  --qozara-danger-fg: var(--destructive-foreground);
+  --qozara-warning: hsl(38, 92%, 40%);
+  --qozara-warning-fg: hsl(0, 0%, 100%);
+  --qozara-success: hsl(175, 77%, 26%);
+  --qozara-success-fg: hsl(0, 0%, 100%);
+  --qozara-radius: var(--radius);
 }
 
 .dark {
@@ -176,6 +194,23 @@
   --font-serif: Georgia, serif;
   --font-mono: Menlo, monospace;
   --radius: 12px;
+
+  /* @qozara/pwa-kit semantic token mapping (Quozen Dark Teal) */
+  --qozara-bg: var(--background);
+  --qozara-surface: var(--card);
+  --qozara-surface-elevated: var(--muted);
+  --qozara-fg: var(--foreground);
+  --qozara-muted: var(--muted-foreground);
+  --qozara-border: var(--border);
+  --qozara-accent: var(--primary);
+  --qozara-accent-fg: var(--primary-foreground);
+  --qozara-danger: var(--destructive);
+  --qozara-danger-fg: var(--destructive-foreground);
+  --qozara-warning: hsl(43, 96%, 56%);
+  --qozara-warning-fg: hsl(32, 95%, 12%);
+  --qozara-success: hsl(173, 66%, 50%);
+  --qozara-success-fg: hsl(175, 77%, 12%);
+  --qozara-radius: var(--radius);
 }
 
 @layer base {

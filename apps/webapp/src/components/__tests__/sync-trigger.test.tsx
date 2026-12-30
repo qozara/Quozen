@@ -52,11 +52,10 @@ describe("SyncTrigger & SyncInspectorPopover", () => {
     // Open popover
     fireEvent.click(triggerBtn);
 
-    const popover = screen.getByTestId("sync-inspector-popover");
+    const popover = screen.getByTestId("button-sync-status-trigger-inspector");
     expect(popover).toBeInTheDocument();
-    expect(popover.className).toContain("bg-popover");
-    expect(popover.className).not.toContain("bg-popover/95");
-    const forceSyncBtn = screen.getByTestId("button-force-sync");
+    expect(popover.className).toContain("qzs-popover");
+    const forceSyncBtn = screen.getByTestId("button-sync-status-trigger-inspector-force-sync");
     expect(forceSyncBtn).not.toBeDisabled();
 
     fireEvent.click(forceSyncBtn);
@@ -85,8 +84,8 @@ describe("SyncTrigger & SyncInspectorPopover", () => {
     const triggerBtn = screen.getByTestId("button-sync-status-trigger");
     fireEvent.click(triggerBtn);
 
-    expect(screen.getByTestId("sync-inspector-popover")).toBeInTheDocument();
-    const forceSyncBtn = screen.getByTestId("button-force-sync");
+    expect(screen.getByTestId("button-sync-status-trigger-inspector")).toBeInTheDocument();
+    const forceSyncBtn = screen.getByTestId("button-sync-status-trigger-inspector-force-sync");
     expect(forceSyncBtn).toBeDisabled();
   });
 
@@ -112,7 +111,7 @@ describe("SyncTrigger & SyncInspectorPopover", () => {
     const triggerBtn = screen.getByTestId("button-sync-status-trigger");
     fireEvent.click(triggerBtn);
 
-    const reconnectBtn = screen.getByTestId("button-sync-reconnect");
+    const reconnectBtn = screen.getByTestId("button-sync-status-trigger-inspector-reconnect");
     expect(reconnectBtn).toBeInTheDocument();
 
     fireEvent.click(reconnectBtn);

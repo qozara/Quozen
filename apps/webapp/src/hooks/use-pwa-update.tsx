@@ -7,7 +7,7 @@ import {
   usePwaUpdate as useBasePwaUpdate,
   type AppUpdateCheckResult,
   type PwaUpdateManager,
-} from "@qozara/pwa-update";
+} from "@qozara/pwa-kit/update";
 import { useToast } from "@/hooks/use-toast";
 import { ToastAction } from "@/components/ui/toast";
 

@@ -363,7 +363,7 @@ describe("Groups Page", () => {
       expect(screen.getByTestId("online-required-dialog")).toBeInTheDocument();
       expect(screen.getByText(en.offline.reasons.createGroup)).toBeInTheDocument();
 
-      const confirmBtn = screen.getByTestId("online-required-confirm");
+      const confirmBtn = screen.getByTestId("online-required-dialog-ok");
       fireEvent.click(confirmBtn);
       expect(screen.queryByTestId("online-required-dialog")).not.toBeInTheDocument();
     });
