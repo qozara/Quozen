@@ -233,3 +233,13 @@ To use On-Device AI:
 5. Update your `.env` with `VITE_OLLAMA_URL=http://localhost:11434/api` and `VITE_OLLAMA_MODEL=qwen2.5:0.5b`.
 
 Quozen is a research project by the Qozara Lab.
+
+---
+
+## Infrastructure & Deployment
+
+Infrastructure for this project (Vercel project, custom domains, environment variable schema, and Cloudflare DNS) is managed declaratively in [`qozara/infra`](https://github.com/qozara/infra) under `stacks/quozen/` (powered by `modules/qozara-app`).
+
+- **Domains:** `app.quozen.qozara.org`, `api.quozen.qozara.org` (preview: `preview.app.quozen.qozara.org`, `preview.api.quozen.qozara.org`).
+- **Env var values:** OpenTofu tracks variable names and targets only; set or rotate secret values via `vercel env add`.
+- **Preview & production flow:** Push an open PR branch to `staging` (`git push --force-with-lease origin HEAD:refs/heads/staging`) to test on `preview.*`, merge to `main` after CI passes for production deployment, and use `vercel rollback` if a release needs to be reverted.
