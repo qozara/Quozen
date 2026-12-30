@@ -26,6 +26,7 @@ This document defines operational guidelines, architectural constraints, and non
 5. **GitFlow Branching & Protected `main` Policy**:
    - `main` is a protected branch. Direct commits or pushes to `main` are forbidden.
    - Implement all changes on dedicated branches (`feature/<name>`, `fix/<name>`, `refactor/<name>`, `chore/<name>`) and open a Pull Request.
+   - **Staging Pointer Invariant:** `staging` is an ephemeral Vercel `preview.*` pointer—push PR commits for UAT via `git push --force-with-lease origin HEAD:refs/heads/staging` (never commit directly to or open PRs against `staging`), and let `.github/workflows/sync-staging.yml` unconditionally reset `origin/staging` to `origin/main` on every merge to `main`.
 
 6. **No Ephemeral Plans or Generated Data in Git**:
    - Do not commit `implementation_plan.md`, `.DS_Store`, `changes.patch`, or `.sqlite`/`.sqlite3`/`.ndjson`/`.db` artifacts.
