@@ -214,7 +214,7 @@ describe("Quozen External Agent Bridge", () => {
   });
 
   it("executes distinct expense and full-balance settlement commands that reuse placeholder cmdId a1b2c3d4e5f6", async () => {
-    localStorage.clear();
+    sessionStorage.clear();
     const expenses: AgentAddExpensePayload[] = [];
     const settlements: AgentAddSettlementPayload[] = [];
     const actions = buildQuozenAgentActions({
@@ -250,5 +250,35 @@ describe("Quozen External Agent Bridge", () => {
     const resReplay = await dispatcher.dispatchRawInput(uatExpense, "clipboard");
     expect(resReplay.status).toBe("replayed");
     expect(expenses).toHaveLength(1);
+  });
+
+  it("allows re-running settleFullBalance after switching active group or on explicit manual paste", async () => {
+    sessionStorage.clear();
+    const calls: string[] = [];
+    const actions = buildQuozenAgentActions({
+      onAddExpense: () => {},
+      onAddSettlement: () => {
+        calls.push("settled");
+      },
+    });
+    const dispatcher = new AgentCommandDispatcher({
+      appId: "quozen",
+      actions,
+      contextKey: "group-wrong",
+    });
+
+    const cmd =
+      'qozara-cmd:v1:{"v":1,"appId":"quozen","action":"add_settlement","payload":{"settleFullBalance":true}}';
+
+    // First run in wrong group opens settlement modal
+    expect((await dispatcher.dispatchRawInput(cmd, "clipboard")).status).toBe("executed");
+    // Passive re-read in same group is suppressed
+    expect((await dispatcher.dispatchRawInput(cmd, "clipboard")).status).toBe("replayed");
+    // Explicit manual paste in same group still opens modal
+    expect((await dispatcher.dispatchRawInput(cmd, "clipboard", true)).status).toBe("executed");
+    // Switching active group allows running the exact same shortcut again
+    dispatcher.setContextKey("group-right");
+    expect((await dispatcher.dispatchRawInput(cmd, "clipboard")).status).toBe("executed");
+    expect(calls).toHaveLength(3);
   });
 });

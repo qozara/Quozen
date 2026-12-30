@@ -443,6 +443,7 @@ export function AuthenticatedApp() {
             appName="Quozen"
             appUrl={appUrl}
             isReady={Boolean(isAuthenticated && !appLoading && activeGroupId)}
+            contextKey={activeGroupId}
             iosShortcutUrl={iosShortcutUrl}
             actions={agentActions}
             promptOptions={QUOZEN_PROMPT_OPTIONS}
